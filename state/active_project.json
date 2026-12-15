@@ -1,0 +1,13 @@
+{
+  "project_name": "Credit Card Fraud Detection",
+  "dataset_path": "data/creditcard.csv",
+  "target_column": "Class",
+  "feature_columns": [],
+  "constraints": {
+    "r_min": 0.75,
+    "p_min": 0.70,
+    "l_max_ms": 50.0
+  },
+  "tuning_mode": "fast",
+  "api_key": "amlops_live_default_key_2026"
+}
