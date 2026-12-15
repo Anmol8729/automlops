@@ -1,1 +1,26 @@
-[]
+[
+  {
+    "timestamp": "2026-12-15T15:27:22Z",
+    "event_type": "GATE",
+    "drift_score": 0.0,
+    "quality_ok": false,
+    "action": "CONTINUE",
+    "message": "Promoted LogisticRegression v1 to @champion (PR-AUC=0.7190, threshold=0.95, gate_passed=False)."
+  },
+  {
+    "timestamp": "2026-12-15T15:28:06Z",
+    "event_type": "GATE",
+    "drift_score": 0.0,
+    "quality_ok": false,
+    "action": "CONTINUE",
+    "message": "Promoted LogisticRegression v2 to @champion (PR-AUC=0.7190, threshold=0.95, gate_passed=False)."
+  },
+  {
+    "timestamp": "2026-12-15T15:28:07Z",
+    "event_type": "THRESHOLD_UPDATE",
+    "drift_score": 0.0,
+    "quality_ok": true,
+    "action": "CONTINUE",
+    "message": "Updated @champion decision_threshold from 0.95 to 0.35."
+  }
+]

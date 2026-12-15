@@ -247,6 +247,7 @@ def train_and_deploy_baseline(
     CHAMPION_THRESHOLD_GAUGE.set(threshold)
     CHAMPION_PR_AUC_GAUGE.set(champion_state["metrics"]["pr_auc"])
     champion_manager.invalidate()
+    champion_manager.get_champion_model()
 
     append_event(
         event_type="GATE",
@@ -282,6 +283,10 @@ def run_training_pipeline(
     )
     if delegated is not None:
         champion_manager.invalidate()
+        try:
+            champion_manager.get_champion_model()
+        except Exception:
+            pass
         return delegated
 
     return train_and_deploy_baseline(

@@ -23,7 +23,7 @@ import pandas as pd
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from backend.pipeline.auth import verify_api_key
-from backend.pipeline.config import DATA_DIR, ENDPOINT_URL
+from backend.pipeline.config import BASE_DIR, DATA_DIR, ENDPOINT_URL
 from backend.pipeline.metrics import (
     CHAMPION_PR_AUC_GAUGE,
     CHAMPION_THRESHOLD_GAUGE,
@@ -86,6 +86,10 @@ def sync_initial_gauges() -> None:
         metrics = champion_state.get("metrics") or {}
         if "pr_auc" in metrics:
             CHAMPION_PR_AUC_GAUGE.set(float(metrics["pr_auc"]))
+        try:
+            champion_manager.get_champion_model()
+        except Exception:
+            pass
 
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])
@@ -93,6 +97,12 @@ def health_check() -> HealthResponse:
     """Return service health, MLflow connectivity, and @champion load status."""
     mlflow_ok = champion_manager.check_mlflow_connected()
     loaded, version = champion_manager.is_loaded()
+    if not loaded and mlflow_ok and load_champion_state():
+        try:
+            champion_manager.get_champion_model()
+            loaded, version = champion_manager.is_loaded()
+        except Exception:
+            pass
     return HealthResponse(
         status="ok",
         service="automlops-pipeline",
@@ -185,7 +195,10 @@ def upload_and_train(
         "p_min": float(p_min),
         "l_max_ms": float(l_max_ms),
     }
-    rel_dataset_path = f"data/{dataset_path.name}"
+    try:
+        rel_dataset_path = dataset_path.relative_to(BASE_DIR).as_posix()
+    except ValueError:
+        rel_dataset_path = f"data/{dataset_path.name}"
 
     active_project = {
         "project_name": existing_project.get(
