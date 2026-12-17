@@ -215,3 +215,46 @@ def run_ars(
     public_board = {k: v for k, v in leaderboard.items() if not k.startswith("_")}
     (STATE_DIR / "leaderboard.json").write_text(json.dumps(public_board, indent=2))
     return leaderboard
+
+
+def run_ars_pipeline(
+    dataset_path: str,
+    target_column: str = "Class",
+    constraints: dict | None = None,
+    tuning_mode: str = "fast",
+) -> dict:
+    """Entry point expected by backend/pipeline/trainer_bridge.py."""
+    from backend.gate.validator import CHAMPION_FILE, evaluate_gate
+
+    c = constraints or {}
+    r_min = float(c.get("r_min", 0.75))
+    p_min = float(c.get("p_min", 0.70))
+    l_max_ms = float(c.get("l_max_ms", 50.0))
+
+    board = run_ars(
+        csv_path=dataset_path,
+        target_column=target_column,
+        r_min=r_min,
+        p_min=p_min,
+        l_max_ms=l_max_ms,
+        tuning_mode=tuning_mode,
+    )
+    gate = evaluate_gate(
+        board["_challenger_entry"],
+        board["_challenger_model"],
+        r_min=r_min,
+        p_min=p_min,
+        l_max_ms=l_max_ms,
+    )
+    # Re-write leaderboard after gate updates status to PROMOTED/BLOCKED
+    public_board = {k: v for k, v in board.items() if not k.startswith("_")}
+    (STATE_DIR / "leaderboard.json").write_text(json.dumps(public_board, indent=2))
+
+    champion_model = "None"
+    if CHAMPION_FILE.exists():
+        champion_model = json.loads(CHAMPION_FILE.read_text()).get("model_name", "None")
+
+    return {
+        "champion_model": champion_model,
+        "gate_passed": bool(gate["passed"]),
+    }

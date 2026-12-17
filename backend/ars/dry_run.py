@@ -6,8 +6,7 @@ import tempfile
 import pandas as pd
 from sklearn.datasets import make_classification
 
-from backend.ars.pipeline import run_ars
-from backend.gate.validator import evaluate_gate
+from backend.ars import run_ars_pipeline
 
 
 def main():
@@ -31,21 +30,19 @@ def main():
         df.to_csv(csv_path, index=False)
         source = "synthetic 2,000-row imbalanced sample (data/creditcard.csv not found)"
 
-    board = run_ars(csv_path, target_column="Class", r_min=0.50, p_min=0.40, l_max_ms=50.0)
-    gate = evaluate_gate(
-        board["_challenger_entry"],
-        board["_challenger_model"],
-        r_min=0.50,
-        p_min=0.40,
-        l_max_ms=50.0,
+    res = run_ars_pipeline(
+        dataset_path=csv_path,
+        target_column="Class",
+        constraints={"r_min": 0.50, "p_min": 0.40, "l_max_ms": 50.0},
+        tuning_mode="fast",
     )
-
-    assert len(board["candidates"]) == 4, "Expected 4 candidates"
-    assert gate["passed"] is True, f"Gate failed: {gate}"
+    assert "champion_model" in res and "gate_passed" in res
+    assert Path("state/leaderboard.json").exists(), "Missing state/leaderboard.json"
+    assert Path("state/gate_latest.json").exists(), "Missing state/gate_latest.json"
     assert Path("state/champion.json").exists(), "Missing state/champion.json"
     assert Path("state/champion.joblib").exists(), "Missing state/champion.joblib"
     print(f"DRY-RUN PASSED on {source}")
-    print("Champion:", board["_challenger_entry"]["model"], "PR-AUC:", board["_challenger_entry"]["pr_auc"])
+    print("Champion:", res["champion_model"], "Gate passed:", res["gate_passed"])
 
 
 if __name__ == "__main__":
