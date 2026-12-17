@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+data/raw/*.csv
+mlruns/
+
+data/*.csv
+data/raw/*.csv
+mlruns/
+frontend/node_modules/
+frontend/dist/
