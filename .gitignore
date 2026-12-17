@@ -224,3 +224,9 @@ __marimo__/
 
 data/raw/*.csv
 mlruns/
+
+data/*.csv
+data/raw/*.csv
+mlruns/
+frontend/node_modules/
+frontend/dist/

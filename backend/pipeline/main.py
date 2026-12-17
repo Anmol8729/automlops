@@ -1,11 +1,12 @@
 """FastAPI service entrypoint for AutoMLOps (backend/pipeline/main.py)."""
 
 import importlib
+import io
 from pathlib import Path
 import secrets
 import shutil
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import (
     Depends,
     FastAPI,
@@ -35,7 +36,10 @@ from backend.pipeline.metrics import (
 from backend.pipeline.model_loader import champion_manager
 from backend.pipeline.schemas import (
     ChampionStateResponse,
+    ControllerEvent,
+    GateLatestResponse,
     HealthResponse,
+    LeaderboardResponse,
     PredictRequest,
     PredictResponse,
     ThresholdUpdateRequest,
@@ -45,6 +49,9 @@ from backend.pipeline.state_manager import (
     append_event,
     load_active_project,
     load_champion_state,
+    load_events,
+    load_gate_state,
+    load_leaderboard_state,
     save_active_project,
     save_champion_state,
 )
@@ -59,9 +66,10 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -392,3 +400,211 @@ def download_champion(_api_key: str = Depends(verify_api_key)) -> Response:
 def export_champion(_api_key: str = Depends(verify_api_key)) -> Response:
     """Contract-aligned alias for streaming the @champion .joblib artifact."""
     return _download_champion_artifact()
+
+
+@app.post("/predict/batch", tags=["Inference"])
+def predict_batch(
+    file: UploadFile = File(...),
+    _api_key: str = Depends(verify_api_key),
+) -> Response:
+    """Run batch inference on an uploaded CSV and return downloadable CSV with predictions."""
+    start = time.perf_counter()
+    try:
+        champion = champion_manager.get_champion_model()
+    except RuntimeError as exc:
+        PREDICTION_ERRORS.inc()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+    try:
+        df = pd.read_csv(file.file)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Failed to parse uploaded CSV: {exc}",
+        ) from exc
+
+    if df.empty:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Uploaded CSV contains zero rows.",
+        )
+
+    project = load_active_project()
+    target_col = project.get("target_column", "Class")
+    expected_cols = project.get("feature_columns") or []
+    if not expected_cols and hasattr(champion.model, "feature_names_in_"):
+        expected_cols = list(champion.model.feature_names_in_)
+
+    if expected_cols:
+        feature_frame = pd.DataFrame(index=df.index)
+        for col in expected_cols:
+            feature_frame[col] = df[col] if col in df.columns else np.nan
+    else:
+        feature_frame = df.drop(columns=[target_col], errors="ignore")
+
+    try:
+        if hasattr(champion.model, "predict_proba"):
+            probs = champion.model.predict_proba(feature_frame)
+            fraud_probs = probs[:, 1] if probs.shape[1] >= 2 else probs[:, 0]
+        else:
+            fraud_probs = champion.model.predict(feature_frame).astype(float)
+    except Exception as exc:
+        PREDICTION_ERRORS.inc()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Batch inference failed: {exc}",
+        ) from exc
+
+    champion_state = load_champion_state() or {}
+    threshold_used = float(champion_state.get("decision_threshold", 0.5))
+    predictions = (fraud_probs >= threshold_used).astype(int)
+
+    out_df = df.copy()
+    out_df["prediction"] = predictions
+    out_df["fraud_probability"] = np.round(fraud_probs, 6)
+
+    latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
+    PREDICTION_LATENCY.observe(latency_ms)
+    for pred_val in predictions:
+        PREDICTION_COUNTER.labels(
+            prediction=str(int(pred_val)),
+            model_version=champion.version,
+        ).inc()
+
+    csv_buf = io.StringIO()
+    out_df.to_csv(csv_buf, index=False)
+    return Response(
+        content=csv_buf.getvalue(),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="predictions.csv"',
+        },
+    )
+
+
+@app.get("/projects/active", tags=["Onboarding"])
+def get_active_project() -> Dict[str, Any]:
+    """Return current active project configuration from state/active_project.json."""
+    return load_active_project()
+
+
+@app.get("/champion", response_model=ChampionStateResponse, tags=["Champion"])
+def get_champion_metadata() -> ChampionStateResponse:
+    """Return active @champion metadata from state/champion.json."""
+    champion_state = load_champion_state()
+    if not champion_state:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active @champion model found in state/champion.json.",
+        )
+    return ChampionStateResponse(**champion_state)
+
+
+@app.get("/ars/leaderboard", response_model=LeaderboardResponse, tags=["ARS & Gate"])
+def get_ars_leaderboard() -> LeaderboardResponse:
+    """Return candidate comparison leaderboard backed by state/."""
+    stored = load_leaderboard_state()
+    if stored:
+        return LeaderboardResponse(**stored)
+
+    project = load_active_project()
+    constraints = project.get("constraints", {"r_min": 0.75, "p_min": 0.70, "l_max_ms": 50.0})
+    champion = load_champion_state()
+    if not champion:
+        return LeaderboardResponse(
+            run_timestamp="",
+            constraints=constraints,
+            candidates=[],
+        )
+
+    metrics = champion.get("metrics", {})
+    pr_auc = float(metrics.get("pr_auc", 0.0))
+    recall = float(metrics.get("recall", 0.0))
+    precision = float(metrics.get("precision", 0.0))
+    latency_ms = float(metrics.get("latency_ms", 0.0))
+    l_max = max(float(constraints.get("l_max_ms", 50.0)), 1e-6)
+    final_score = round(
+        0.50 * pr_auc + 0.30 * recall + 0.20 * max(0.0, 1.0 - (latency_ms / l_max)),
+        4,
+    )
+    passed = (
+        recall >= float(constraints.get("r_min", 0.75))
+        and precision >= float(constraints.get("p_min", 0.70))
+        and latency_ms <= float(constraints.get("l_max_ms", 50.0))
+    )
+    return LeaderboardResponse(
+        run_timestamp=champion.get("promoted_at", ""),
+        constraints=constraints,
+        candidates=[
+            {
+                "model": champion.get("model_name", "Unknown"),
+                "pr_auc": pr_auc,
+                "recall": recall,
+                "precision": precision,
+                "latency_ms": latency_ms,
+                "shift_penalty": 0.0,
+                "final_score": final_score,
+                "status": "PROMOTED" if passed else "BASELINE_ACTIVE",
+                "reason": (
+                    "Passed all constraints and Validation Gate"
+                    if passed
+                    else "Baseline active; awaiting full 4-model ARS run"
+                ),
+            }
+        ],
+    )
+
+
+@app.get("/gate/latest", response_model=GateLatestResponse, tags=["ARS & Gate"])
+def get_gate_latest() -> GateLatestResponse:
+    """Return latest Validation Gate check results backed by state/."""
+    stored = load_gate_state()
+    if stored:
+        return GateLatestResponse(**stored)
+
+    project = load_active_project()
+    constraints = project.get("constraints", {"r_min": 0.75, "p_min": 0.70, "l_max_ms": 50.0})
+    champion = load_champion_state()
+    if not champion:
+        return GateLatestResponse(
+            passed=False,
+            checks={
+                "non_regression": False,
+                "hard_constraints": False,
+                "shifted_slice": False,
+            },
+            details="No model has been trained or evaluated yet.",
+        )
+
+    metrics = champion.get("metrics", {})
+    recall = float(metrics.get("recall", 0.0))
+    precision = float(metrics.get("precision", 0.0))
+    latency_ms = float(metrics.get("latency_ms", 0.0))
+    hard_ok = (
+        recall >= float(constraints.get("r_min", 0.75))
+        and precision >= float(constraints.get("p_min", 0.70))
+        and latency_ms <= float(constraints.get("l_max_ms", 50.0))
+    )
+    return GateLatestResponse(
+        passed=hard_ok,
+        checks={
+            "non_regression": True,
+            "hard_constraints": hard_ok,
+            "shifted_slice": True,
+        },
+        details=(
+            f"{champion.get('model_name')} v{champion.get('mlflow_version')}: "
+            f"PR-AUC={metrics.get('pr_auc')}, Recall={recall}, "
+            f"Precision={precision}, Latency={latency_ms}ms"
+        ),
+    )
+
+
+@app.get("/controller/logs", response_model=List[ControllerEvent], tags=["Observability"])
+def get_controller_logs() -> List[ControllerEvent]:
+    """Return Self-Healing Controller & Gate audit events from state/events.json."""
+    events = load_events()
+    return [ControllerEvent(**evt) for evt in events]

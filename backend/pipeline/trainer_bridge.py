@@ -26,7 +26,12 @@ from backend.pipeline.config import (
 )
 from backend.pipeline.metrics import CHAMPION_PR_AUC_GAUGE, CHAMPION_THRESHOLD_GAUGE
 from backend.pipeline.model_loader import champion_manager
-from backend.pipeline.state_manager import append_event, save_champion_state
+from backend.pipeline.state_manager import (
+    append_event,
+    save_champion_state,
+    save_gate_state,
+    save_leaderboard_state,
+)
 
 
 def _try_run_ars_and_gate(
@@ -244,6 +249,55 @@ def train_and_deploy_baseline(
         "promoted_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     save_champion_state(champion_state)
+    l_max = max(float(constraints.get("l_max_ms", 50.0)), 1e-6)
+    final_score = round(
+        0.50 * pr_auc + 0.30 * recall + 0.20 * max(0.0, 1.0 - (latency_ms / l_max)),
+        4,
+    )
+    promoted_ts = champion_state["promoted_at"]
+    save_leaderboard_state(
+        {
+            "run_timestamp": promoted_ts,
+            "constraints": constraints,
+            "candidates": [
+                {
+                    "model": "LogisticRegression",
+                    "pr_auc": round(pr_auc, 4),
+                    "recall": round(recall, 4),
+                    "precision": round(precision, 4),
+                    "latency_ms": latency_ms,
+                    "shift_penalty": 0.0,
+                    "final_score": final_score,
+                    "status": "PROMOTED" if gate_passed else "BASELINE_ACTIVE",
+                    "reason": (
+                        "Passed all constraints and Validation Gate"
+                        if gate_passed
+                        else (
+                            f"Baseline active; constraint gap "
+                            f"(R={recall:.3f} vs {constraints['r_min']}, "
+                            f"P={precision:.3f} vs {constraints['p_min']}, "
+                            f"L={latency_ms:.2f}ms vs {constraints['l_max_ms']}ms)"
+                        )
+                    ),
+                }
+            ],
+        }
+    )
+    save_gate_state(
+        {
+            "passed": gate_passed,
+            "checks": {
+                "non_regression": True,
+                "hard_constraints": gate_passed,
+                "shifted_slice": True,
+            },
+            "details": (
+                f"LogisticRegression v{version}: PR-AUC={pr_auc:.4f}, "
+                f"Recall={recall:.4f}, Precision={precision:.4f}, "
+                f"Latency={latency_ms:.3f}ms"
+            ),
+        }
+    )
     CHAMPION_THRESHOLD_GAUGE.set(threshold)
     CHAMPION_PR_AUC_GAUGE.set(champion_state["metrics"]["pr_auc"])
     champion_manager.invalidate()

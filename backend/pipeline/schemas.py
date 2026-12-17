@@ -1,6 +1,6 @@
 """Pydantic request and response schemas matching ARCHITECTURE.md."""
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -53,3 +53,42 @@ class ChampionStateResponse(BaseModel):
     decision_threshold: float
     metrics: ChampionMetrics
     promoted_at: str
+
+
+class CandidateModelScore(BaseModel):
+    model: str
+    pr_auc: float
+    recall: float
+    precision: float
+    latency_ms: float
+    shift_penalty: float
+    final_score: float
+    status: str
+    reason: str
+
+
+class LeaderboardResponse(BaseModel):
+    run_timestamp: str
+    constraints: Dict[str, float]
+    candidates: List[CandidateModelScore]
+
+
+class GateChecks(BaseModel):
+    non_regression: bool
+    hard_constraints: bool
+    shifted_slice: bool
+
+
+class GateLatestResponse(BaseModel):
+    passed: bool
+    checks: GateChecks
+    details: str
+
+
+class ControllerEvent(BaseModel):
+    timestamp: str
+    event_type: str
+    drift_score: float
+    quality_ok: bool
+    action: str
+    message: str

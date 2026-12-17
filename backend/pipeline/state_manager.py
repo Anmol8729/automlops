@@ -11,6 +11,8 @@ from backend.pipeline.config import (
     CHAMPION_STATE_PATH,
     DEFAULT_API_KEY,
     EVENTS_STATE_PATH,
+    GATE_STATE_PATH,
+    LEADERBOARD_STATE_PATH,
     STATE_DIR,
 )
 
@@ -72,6 +74,26 @@ def save_champion_state(data: Dict[str, Any]) -> None:
 def load_events() -> List[Dict[str, Any]]:
     with _STATE_LOCK:
         return _read_json(EVENTS_STATE_PATH, [])
+
+
+def load_leaderboard_state() -> Optional[Dict[str, Any]]:
+    with _STATE_LOCK:
+        return _read_json(LEADERBOARD_STATE_PATH, None)
+
+
+def save_leaderboard_state(data: Dict[str, Any]) -> None:
+    with _STATE_LOCK:
+        _write_json_atomic(LEADERBOARD_STATE_PATH, data)
+
+
+def load_gate_state() -> Optional[Dict[str, Any]]:
+    with _STATE_LOCK:
+        return _read_json(GATE_STATE_PATH, None)
+
+
+def save_gate_state(data: Dict[str, Any]) -> None:
+    with _STATE_LOCK:
+        _write_json_atomic(GATE_STATE_PATH, data)
 
 
 def append_event(
