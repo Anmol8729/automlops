@@ -1,14 +1,14 @@
 {
-  "model_name": "LogisticRegression",
-  "mlflow_run_id": "17c5153cf2614f999fb7cf1ad6671043",
-  "mlflow_version": "2",
+  "model_name": "GradientBoosting",
+  "mlflow_run_id": "dfe1b29ca89047f2af08b0b19960f2d0",
+  "mlflow_version": "3",
   "alias": "@champion",
-  "decision_threshold": 0.35,
+  "decision_threshold": 0.93,
   "metrics": {
-    "pr_auc": 0.719,
-    "recall": 0.8878,
-    "precision": 0.3901,
-    "latency_ms": 1.334
+    "pr_auc": 0.7347,
+    "recall": 0.8081,
+    "precision": 0.8511,
+    "latency_ms": 1.529
   },
-  "promoted_at": "2026-12-15T15:28:05Z"
+  "promoted_at": "2026-12-18T16:51:38.637324Z"
 }

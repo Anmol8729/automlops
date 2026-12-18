@@ -1,0 +1,63 @@
+{
+  "run_timestamp": "2026-12-18T16:51:38.511475Z",
+  "constraints": {
+    "r_min": 0.75,
+    "p_min": 0.7,
+    "l_max_ms": 50.0
+  },
+  "candidates": [
+    {
+      "model": "LogisticRegression",
+      "pr_auc": 0.7575,
+      "recall": 0.8788,
+      "precision": 0.3833,
+      "latency_ms": 0.771,
+      "shift_penalty": 0.006,
+      "final_score": 0.8384,
+      "threshold": 0.95,
+      "mlflow_run_id": "526a79af68994ca0a4a18af657350a85",
+      "status": "DROPPED",
+      "reason": "precision 0.383 < 0.7"
+    },
+    {
+      "model": "GradientBoosting",
+      "pr_auc": 0.7347,
+      "recall": 0.8081,
+      "precision": 0.8511,
+      "latency_ms": 1.529,
+      "shift_penalty": 0.0,
+      "final_score": 0.8037,
+      "threshold": 0.93,
+      "mlflow_run_id": "dfe1b29ca89047f2af08b0b19960f2d0",
+      "status": "PROMOTED",
+      "reason": "Passed all constraints and Validation Gate",
+      "mlflow_version": "3"
+    },
+    {
+      "model": "XGBoost",
+      "pr_auc": 0.8674,
+      "recall": 0.8182,
+      "precision": 0.9419,
+      "latency_ms": 33.515,
+      "shift_penalty": 0.0305,
+      "final_score": 0.7405,
+      "threshold": 0.48,
+      "mlflow_run_id": "5c86ff1f7d224fc29324a730401f12a3",
+      "status": "CANDIDATE",
+      "reason": "Passed hard constraints"
+    },
+    {
+      "model": "RandomForest",
+      "pr_auc": 0.8709,
+      "recall": 0.8283,
+      "precision": 0.9111,
+      "latency_ms": 39.825,
+      "shift_penalty": 0.0,
+      "final_score": 0.7247,
+      "threshold": 0.25,
+      "mlflow_run_id": "b48f82838e874c87a6f67daa60574a07",
+      "status": "CANDIDATE",
+      "reason": "Passed hard constraints"
+    }
+  ]
+}

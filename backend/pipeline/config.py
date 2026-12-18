@@ -11,7 +11,7 @@ ACTIVE_PROJECT_PATH = STATE_DIR / "active_project.json"
 CHAMPION_STATE_PATH = STATE_DIR / "champion.json"
 EVENTS_STATE_PATH = STATE_DIR / "events.json"
 LEADERBOARD_STATE_PATH = STATE_DIR / "leaderboard.json"
-GATE_STATE_PATH = STATE_DIR / "gate.json"
+GATE_STATE_PATH = STATE_DIR / "gate_latest.json"
 
 MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000")
 MLFLOW_EXPERIMENT_NAME = os.getenv("MLFLOW_EXPERIMENT_NAME", "AutoMLOps-Production")

@@ -248,13 +248,17 @@ def _prepare_feature_frame(
             detail="Request 'features' dictionary cannot be empty.",
         )
 
-    project = load_active_project()
-    expected_cols = project.get("feature_columns") or []
-    if not expected_cols and hasattr(model, "feature_names_in_"):
+    if hasattr(model, "feature_names_in_"):
         expected_cols = list(model.feature_names_in_)
+    else:
+        project = load_active_project()
+        expected_cols = project.get("feature_columns") or []
 
     if expected_cols:
-        row = {col: features.get(col, np.nan) for col in expected_cols}
+        row = {
+            col: (0.0 if features.get(col) is None else features.get(col))
+            for col in expected_cols
+        }
         return pd.DataFrame([row], columns=expected_cols)
 
     return pd.DataFrame([features])
@@ -434,16 +438,17 @@ def predict_batch(
 
     project = load_active_project()
     target_col = project.get("target_column", "Class")
-    expected_cols = project.get("feature_columns") or []
-    if not expected_cols and hasattr(champion.model, "feature_names_in_"):
+    if hasattr(champion.model, "feature_names_in_"):
         expected_cols = list(champion.model.feature_names_in_)
+    else:
+        expected_cols = project.get("feature_columns") or []
 
     if expected_cols:
         feature_frame = pd.DataFrame(index=df.index)
         for col in expected_cols:
-            feature_frame[col] = df[col] if col in df.columns else np.nan
+            feature_frame[col] = df[col].fillna(0.0) if col in df.columns else 0.0
     else:
-        feature_frame = df.drop(columns=[target_col], errors="ignore")
+        feature_frame = df.drop(columns=[target_col], errors="ignore").fillna(0.0)
 
     try:
         if hasattr(champion.model, "predict_proba"):

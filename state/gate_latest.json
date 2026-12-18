@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "checks": {
+    "non_regression": true,
+    "hard_constraints": true,
+    "shifted_slice": true
+  },
+  "details": "Promoted GradientBoosting v3 to @champion."
+}

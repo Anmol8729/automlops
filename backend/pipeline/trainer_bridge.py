@@ -28,6 +28,7 @@ from backend.pipeline.metrics import CHAMPION_PR_AUC_GAUGE, CHAMPION_THRESHOLD_G
 from backend.pipeline.model_loader import champion_manager
 from backend.pipeline.state_manager import (
     append_event,
+    load_champion_state,
     save_champion_state,
     save_gate_state,
     save_leaderboard_state,
@@ -40,21 +41,85 @@ def _try_run_ars_and_gate(
     constraints: Dict[str, float],
     tuning_mode: str,
 ) -> Optional[Dict[str, Any]]:
-    """Delegate to backend.ars / backend.gate if teammates have implemented them."""
+    """Delegate to backend.ars.pipeline.run_ars and backend.gate.validator.evaluate_gate."""
     try:
-        ars_mod = importlib.import_module("backend.ars")
+        ars_pipeline = importlib.import_module("backend.ars.pipeline")
+        gate_validator = importlib.import_module("backend.gate.validator")
     except ImportError:
         return None
 
-    run_fn = getattr(ars_mod, "run_ars_pipeline", None)
-    if callable(run_fn):
-        return run_fn(
-            dataset_path=dataset_path,
-            target_column=target_column,
-            constraints=constraints,
-            tuning_mode=tuning_mode,
-        )
-    return None
+    run_ars = getattr(ars_pipeline, "run_ars", None)
+    evaluate_gate = getattr(gate_validator, "evaluate_gate", None)
+    if not callable(run_ars) or not callable(evaluate_gate):
+        return None
+
+    r_min = float(constraints.get("r_min", 0.75))
+    p_min = float(constraints.get("p_min", 0.70))
+    l_max_ms = float(constraints.get("l_max_ms", 50.0))
+
+    board = run_ars(
+        csv_path=dataset_path,
+        target_column=target_column,
+        r_min=r_min,
+        p_min=p_min,
+        l_max_ms=l_max_ms,
+        tuning_mode=tuning_mode,
+    )
+
+    challenger_entry = board.get("_challenger_entry")
+    challenger_model = board.get("_challenger_model")
+
+    gate_report = evaluate_gate(
+        challenger_entry=challenger_entry,
+        model_obj=challenger_model,
+        r_min=r_min,
+        p_min=p_min,
+        l_max_ms=l_max_ms,
+    )
+
+    # Re-persist leaderboard so PROMOTED/BLOCKED status set by evaluate_gate is saved
+    public_board = {k: v for k, v in board.items() if not k.startswith("_")}
+    save_leaderboard_state(public_board)
+
+    gate_passed = bool(gate_report.get("passed", False))
+    champion_state = load_champion_state()
+    if champion_state:
+        if "decision_threshold" in champion_state:
+            CHAMPION_THRESHOLD_GAUGE.set(float(champion_state["decision_threshold"]))
+        metrics = champion_state.get("metrics") or {}
+        if "pr_auc" in metrics:
+            CHAMPION_PR_AUC_GAUGE.set(float(metrics["pr_auc"]))
+
+    if gate_passed and challenger_entry:
+        champion_model_name = challenger_entry["model"]
+        version = challenger_entry.get("mlflow_version", "")
+        run_id = challenger_entry.get("mlflow_run_id", "")
+    elif champion_state:
+        champion_model_name = champion_state.get("model_name", "None")
+        version = champion_state.get("mlflow_version", "")
+        run_id = champion_state.get("mlflow_run_id", "")
+    elif challenger_entry:
+        champion_model_name = challenger_entry.get("model", "None")
+        version = challenger_entry.get("mlflow_version", "")
+        run_id = challenger_entry.get("mlflow_run_id", "")
+    else:
+        champion_model_name = "None"
+        version = ""
+        run_id = ""
+
+    append_event(
+        event_type="GATE",
+        action="CONTINUE",
+        quality_ok=gate_passed,
+        message=str(gate_report.get("details", "ARS tournament & Validation Gate completed.")),
+    )
+
+    return {
+        "champion_model": champion_model_name,
+        "gate_passed": gate_passed,
+        "version": str(version),
+        "run_id": str(run_id),
+    }
 
 
 def _sweep_best_threshold(

@@ -22,5 +22,13 @@
     "quality_ok": true,
     "action": "CONTINUE",
     "message": "Updated @champion decision_threshold from 0.95 to 0.35."
+  },
+  {
+    "timestamp": "2026-12-18T16:51:38Z",
+    "event_type": "GATE",
+    "drift_score": 0.0,
+    "quality_ok": true,
+    "action": "CONTINUE",
+    "message": "Promoted GradientBoosting v3 to @champion."
   }
 ]
