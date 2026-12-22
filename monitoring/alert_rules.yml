@@ -1,0 +1,41 @@
+groups:
+  - name: automlops_sla_alerts
+    interval: 10s
+    rules:
+      - alert: AutoMLOpsHighInferenceLatency
+        expr: histogram_quantile(0.95, sum(rate(automlops_prediction_latency_ms_bucket[5m])) by (le)) > 50
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Inference P95 latency exceeds L_max (50 ms)"
+          description: "P95 prediction latency is {{ $value }} ms, exceeding the 50 ms constraint."
+
+      - alert: AutoMLOpsCriticalInferenceLatency
+        expr: histogram_quantile(0.95, sum(rate(automlops_prediction_latency_ms_bucket[5m])) by (le)) > 100
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Inference P95 latency exceeds 2 * L_max (100 ms) — Rollback trigger"
+          description: "P95 prediction latency is {{ $value }} ms; Self-Healing Controller rollback threshold breached."
+
+      - alert: AutoMLOpsHighPredictionErrorRate
+        expr: >
+          (sum(rate(automlops_prediction_errors_total[5m])) /
+          clamp_min(sum(rate(automlops_predictions_total[5m])) + sum(rate(automlops_prediction_errors_total[5m])), 1e-9)) > 0.05
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prediction error rate > 5% — Rollback trigger"
+          description: "Error rate is {{ $value | humanizePercentage }}."
+
+      - alert: AutoMLOpsLowChampionPRAUC
+        expr: automlops_champion_pr_auc < 0.70
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "@champion validation PR-AUC dropped below 0.70"
+          description: "Current @champion PR-AUC is {{ $value }}."
