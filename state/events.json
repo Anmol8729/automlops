@@ -30,5 +30,13 @@
     "quality_ok": true,
     "action": "CONTINUE",
     "message": "Promoted GradientBoosting v3 to @champion."
+  },
+  {
+    "timestamp": "2026-12-18T17:09:06Z",
+    "event_type": "THRESHOLD_UPDATE",
+    "drift_score": 0.0,
+    "quality_ok": true,
+    "action": "CONTINUE",
+    "message": "Updated @champion decision_threshold from 0.93 to 0.93."
   }
 ]
