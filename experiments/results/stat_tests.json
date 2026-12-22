@@ -1,0 +1,54 @@
+[
+  {
+    "comparison": "Full vs B0",
+    "metric": "pr_auc",
+    "mean_diff": 0.2596043463510552,
+    "cohens_d": 2.3168016385745362,
+    "wilcoxon_stat": 0.0,
+    "wilcoxon_p": 0.001953125,
+    "ttest_stat": 7.326370064705751,
+    "ttest_p": 4.437728660713471e-05,
+    "wilcoxon_p_holm": 0.0078125,
+    "ttest_p_holm": 0.00013313185982140414,
+    "significant_0_05": true
+  },
+  {
+    "comparison": "Full vs B1",
+    "metric": "pr_auc",
+    "mean_diff": 0.13571504649841043,
+    "cohens_d": 1.4618756938184003,
+    "wilcoxon_stat": 0.0,
+    "wilcoxon_p": 0.001953125,
+    "ttest_stat": 4.6228568485050765,
+    "ttest_p": 0.0012492736166493663,
+    "wilcoxon_p_holm": 0.0078125,
+    "ttest_p_holm": 0.002213416882541208,
+    "significant_0_05": true
+  },
+  {
+    "comparison": "Full vs B2",
+    "metric": "pr_auc",
+    "mean_diff": 0.13409138927700548,
+    "cohens_d": 1.4889864126307173,
+    "wilcoxon_stat": 0.0,
+    "wilcoxon_p": 0.001953125,
+    "ttest_stat": 4.708588468956374,
+    "ttest_p": 0.001106708441270604,
+    "wilcoxon_p_holm": 0.0078125,
+    "ttest_p_holm": 0.002213416882541208,
+    "significant_0_05": true
+  },
+  {
+    "comparison": "Full vs B3",
+    "metric": "pr_auc",
+    "mean_diff": 0.2004605687631317,
+    "cohens_d": 2.520563765242083,
+    "wilcoxon_stat": 0.0,
+    "wilcoxon_p": 0.001953125,
+    "ttest_stat": 7.970722485854934,
+    "ttest_p": 2.2792513243995313e-05,
+    "wilcoxon_p_holm": 0.0078125,
+    "ttest_p_holm": 9.117005297598125e-05,
+    "significant_0_05": true
+  }
+]
