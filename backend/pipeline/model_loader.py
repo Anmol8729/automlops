@@ -31,7 +31,7 @@ class LoadedChampion:
 class ChampionModelManager:
     """Thread-safe dynamic loader for the MLflow @champion model."""
 
-    def __init__(self, refresh_ttl_seconds: float = 1.0) -> None:
+    def __init__(self, refresh_ttl_seconds: float = 5.0) -> None:
         self._lock = threading.Lock()
         self._refresh_ttl_seconds = refresh_ttl_seconds
         self._last_checked_at: float = 0.0

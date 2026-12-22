@@ -38,5 +38,29 @@
     "quality_ok": true,
     "action": "CONTINUE",
     "message": "Updated @champion decision_threshold from 0.93 to 0.93."
+  },
+  {
+    "timestamp": "2026-12-22T11:53:18Z",
+    "event_type": "ROLLBACK",
+    "drift_score": 12.4541,
+    "quality_ok": false,
+    "action": "ROLLBACK",
+    "message": "Service failure detected (error_rate=0.000, latency_ms=1091.68 > 100.00). Rolling back @champion to @previous_champion."
+  },
+  {
+    "timestamp": "2026-12-22T11:54:32Z",
+    "event_type": "DRIFT_CHECK",
+    "drift_score": 12.4386,
+    "quality_ok": true,
+    "action": "CONTINUE",
+    "message": "Benign drift detected (score=12.4386), but model quality remains intact. Continuing without retrain."
+  },
+  {
+    "timestamp": "2026-12-22T11:57:17Z",
+    "event_type": "DRIFT_CHECK",
+    "drift_score": 12.4386,
+    "quality_ok": true,
+    "action": "CONTINUE",
+    "message": "Benign drift detected (score=12.4386), but model quality remains intact. Continuing without retrain."
   }
 ]

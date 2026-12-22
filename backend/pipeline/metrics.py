@@ -34,3 +34,29 @@ CHAMPION_PR_AUC_GAUGE = Gauge(
     "automlops_champion_pr_auc",
     "Current @champion validation PR-AUC",
 )
+
+DRIFT_SCORE_GAUGE = Gauge(
+    "automlops_drift_psi_score",
+    "Latest max PSI drift score across monitored features",
+)
+
+DRIFT_DETECTED_GAUGE = Gauge(
+    "automlops_drift_detected",
+    "Whether statistical drift was detected (1=yes, 0=no)",
+)
+
+DRIFT_MIN_PVALUE_GAUGE = Gauge(
+    "automlops_drift_min_pvalue",
+    "Minimum KS or Chi-Square p-value across monitored features",
+)
+
+DRIFT_BUFFER_SIZE_GAUGE = Gauge(
+    "automlops_drift_window_size",
+    "Current observation count in the drift sliding window",
+)
+
+CONTROLLER_ACTIONS_COUNTER = Counter(
+    "automlops_controller_actions_total",
+    "Total Self-Healing Controller actions evaluated",
+    ["action", "condition"],
+)

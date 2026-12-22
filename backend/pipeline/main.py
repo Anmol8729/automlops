@@ -1,6 +1,5 @@
 """FastAPI service entrypoint for AutoMLOps (backend/pipeline/main.py)."""
 
-import importlib
 import io
 from pathlib import Path
 import secrets
@@ -25,6 +24,13 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from backend.pipeline.auth import verify_api_key
 from backend.pipeline.config import BASE_DIR, DATA_DIR, ENDPOINT_URL
+from backend.pipeline.controller_bridge import (
+    get_drift_status,
+    initialize_controller,
+    observe_prediction,
+    refresh_drift_baseline,
+    run_simulation,
+)
 from backend.pipeline.metrics import (
     CHAMPION_PR_AUC_GAUGE,
     CHAMPION_THRESHOLD_GAUGE,
@@ -98,6 +104,10 @@ def sync_initial_gauges() -> None:
             champion_manager.get_champion_model()
         except Exception:
             pass
+    try:
+        initialize_controller()
+    except Exception:
+        pass
 
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])
@@ -228,6 +238,10 @@ def upload_and_train(
         constraints=constraints,
         tuning_mode=tuning_mode,
     )
+    try:
+        refresh_drift_baseline(clear_window=True)
+    except Exception:
+        pass
 
     return UploadAndTrainResponse(
         status="completed",
@@ -275,20 +289,6 @@ def _extract_positive_probability(model: Any, frame: pd.DataFrame) -> float:
     return float(preds[0])
 
 
-def _record_drift_observation(features: Dict[str, Any]) -> None:
-    """Forward incoming feature vector to backend.drift if available."""
-    try:
-        drift_mod = importlib.import_module("backend.drift")
-    except ImportError:
-        return
-    record_fn = getattr(drift_mod, "record_feature_vector", None)
-    if callable(record_fn):
-        try:
-            record_fn(features)
-        except Exception:
-            pass
-
-
 @app.post(
     "/predict",
     response_model=PredictResponse,
@@ -304,6 +304,11 @@ def predict(
         champion = champion_manager.get_champion_model()
     except RuntimeError as exc:
         PREDICTION_ERRORS.inc()
+        observe_prediction(
+            payload.features,
+            latency_ms=round((time.perf_counter() - start) * 1000.0, 3),
+            is_error=True,
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
@@ -315,6 +320,11 @@ def predict(
         fraud_prob = _extract_positive_probability(champion.model, frame)
     except Exception as exc:
         PREDICTION_ERRORS.inc()
+        observe_prediction(
+            payload.features,
+            latency_ms=round((time.perf_counter() - start) * 1000.0, 3),
+            is_error=True,
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Inference failed: {exc}",
@@ -330,7 +340,7 @@ def predict(
         model_version=champion.version,
     ).inc()
     PREDICTION_LATENCY.observe(latency_ms)
-    _record_drift_observation(payload.features)
+    observe_prediction(payload.features, latency_ms=latency_ms, is_error=False)
 
     return PredictResponse(
         prediction=prediction,
@@ -613,3 +623,21 @@ def get_controller_logs() -> List[ControllerEvent]:
     """Return Self-Healing Controller & Gate audit events from state/events.json."""
     events = load_events()
     return [ControllerEvent(**evt) for evt in events]
+
+
+@app.get("/drift/status", tags=["Observability"])
+def drift_status() -> Dict[str, Any]:
+    """Return live sliding-window KS/Chi-Square/PSI drift status."""
+    return get_drift_status()
+
+
+@app.post("/simulate/{scenario}", tags=["Chaos Sandbox"])
+def simulate_scenario(scenario: str) -> Dict[str, str]:
+    """Trigger a Chaos Sandbox scenario via SelfHealingController."""
+    try:
+        return run_simulation(scenario)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
